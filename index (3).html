@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meu ERP</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#c2410c">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--tx:#1f2328;--mut:#6b7280;--ac:#c2410c;--bd:#e5e2dc;--ok:#15803d;--bad:#b91c1c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17161a;--card:#222126;--tx:#ececec;--mut:#9ca3af;--ac:#fb923c;--bd:#37353c;--ok:#4ade80;--bad:#f87171;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17161a;--card:#222126;--tx:#ececec;--mut:#9ca3af;--ac:#fb923c;--bd:#37353c;--ok:#4ade80;--bad:#f87171;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:70px}
+header{padding:14px 16px 6px;font-weight:700;font-size:18px}
+main{padding:8px 12px;max-width:760px;margin:auto}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;border:0;background:none;color:var(--mut);padding:12px 2px;font-size:12px;font-weight:600}
+nav button.on{color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:10px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.k{color:var(--mut);font-size:12px}.v{font-size:20px;font-weight:700}
+input,select,button.b{font:inherit;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);width:100%}
+button.b{background:var(--ac);color:#fff;border:0;font-weight:600;cursor:pointer}
+button.s{background:none;border:1px solid var(--bd);color:var(--tx);border-radius:8px;padding:6px 10px;font:inherit;font-size:13px}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0}.row>*{flex:1}
+.it{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--bd)}
+.it:last-child{border:0}
+.bad{color:var(--bad)}.ok{color:var(--ok)}.mut{color:var(--mut)}
+h3{margin:4px 0 8px;font-size:15px}
+#cam{position:fixed;inset:0;z-index:50;background:#000;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;color:#fff}
+#cam video{width:100%;max-width:480px;max-height:60vh;object-fit:cover;border-radius:12px;background:#111}
+#cam button{max-width:480px}
+#ts{position:fixed;left:12px;right:12px;bottom:calc(70px + env(safe-area-inset-bottom,0px));background:#111;color:#fff;padding:12px;border-radius:10px;display:none;z-index:60;text-align:center;font-weight:600}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<div id="ts"></div>
+<div id="cam" style="display:none"><video id="cv2" playsinline muted></video><div id="camMsg"></div><label style="display:block;width:100%;max-width:480px;background:var(--ac);color:#fff;font-weight:600;padding:12px;border-radius:8px;text-align:center;cursor:pointer">📷 Tirar foto do código<input id="camFile" type="file" accept="image/*" capture="environment" style="display:none" onchange="camFoto(this)"></label><button class="b" onclick="camClose()">Fechar</button></div>
+<header id="t">Meu ERP</header>
+<main id="m"></main>
+<nav id="n"></nav>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script>
+var KEY="erp_v1",tab="painel",cart=[],delAsk=null,lastTab="";
+function toast(m){var t=document.getElementById("ts");t.textContent=m;t.style.display="block";clearTimeout(window._tt);window._tt=setTimeout(function(){t.style.display="none"},3500)}
+window.alert=function(m){toast(m)};
+function ask(m,yes){var o=document.createElement("div");o.style.cssText="position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px";o.innerHTML='<div class="card" style="max-width:420px;width:100%"><div style="margin-bottom:12px">'+esc(m)+'</div><div class="row"><button class="s" id="ask-n">Cancelar</button><button class="b" id="ask-y">Continuar</button></div></div>';document.body.appendChild(o);o.querySelector("#ask-n").onclick=function(){o.remove()};o.querySelector("#ask-y").onclick=function(){o.remove();yes()}}
+function fixNum(){Array.prototype.forEach.call(document.querySelectorAll("input[type=number]"),function(i){i.type="text";i.setAttribute("inputmode","decimal")})}
+function def(){return{p:[],s:[],c:[]}}
+function load(){try{var r=localStorage.getItem(KEY);return r?JSON.parse(r):def()}catch(e){return def()}}
+var S=load();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Não foi possível salvar (armazenamento cheio). Gere um backup agora.")}}
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function R(n){return(+n||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}
+function N(n){return(+n||0).toLocaleString("pt-BR",{maximumFractionDigits:3})}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
+function today(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
+function val(id){return $(id).value}
+function num(id){return parseFloat(String(val(id)).replace(",","."))||0}
+var TABS=[["painel","Painel"],["caixa","Caixa"],["precos","Preços"],["produtos","Produtos"],["contas","Contas"]];
+function go(t){tab=t;draw()}
+function draw(){var sy=window.scrollY,tb=tab;draw0();if(tb==lastTab)window.scrollTo(0,sy);lastTab=tb}
+function draw0(){
+  $("n").innerHTML=TABS.map(function(x){return '<button class="'+(x[0]==tab?"on":"")+'" onclick="go(\''+x[0]+'\')">'+x[1]+'</button>'}).join("");
+  $("m").innerHTML=({painel:vPainel,caixa:vCaixa,precos:vPrecos,produtos:vProdutos,contas:vContas})[tab]();
+  fixNum();
+  window.scrollTo(0,0);
+}
+function vPainel(){
+  var t=today(),mes=t.slice(0,7),hoje=0,mm=0,luc=0;
+  S.s.forEach(function(s){if(s.d==t)hoje+=s.t;if(s.d.slice(0,7)==mes){mm+=s.t;luc+=s.l}});
+  var ap=0,ar=0,venc=0;
+  S.c.forEach(function(c){if(c.paid)return;if(c.k=="pagar"){ap+=c.v;if(c.d<t)venc+=c.v}else ar+=c.v});
+  var baixo=S.p.filter(function(p){return p.e<=p.m});
+  return '<div class="grid"><div class="card"><div class="k">Vendas hoje</div><div class="v">'+R(hoje)+'</div></div>'
+  +'<div class="card"><div class="k">Vendas no mês</div><div class="v">'+R(mm)+'</div></div>'
+  +'<div class="card"><div class="k">Lucro estimado (mês)</div><div class="v ok">'+R(luc)+'</div></div>'
+  +'<div class="card"><div class="k">Saldo previsto</div><div class="v">'+R(ar-ap)+'</div></div>'
+  +'<div class="card"><div class="k">A pagar</div><div class="v">'+R(ap)+'</div></div>'
+  +'<div class="card"><div class="k">Vencido</div><div class="v bad">'+R(venc)+'</div></div></div>'
+  +'<div class="card"><h3>Estoque baixo</h3>'+(baixo.length?baixo.map(function(p){return '<div class="it"><span>'+esc(p.n)+'</span><span class="bad">'+N(p.e)+' '+p.u+'</span></div>'}).join(""):'<span class="mut">Nada em falta.</span>')+'</div>'
+  +'<div class="card"><h3>Últimas vendas</h3>'+(S.s.length?S.s.slice(-5).reverse().map(function(s){return '<div class="it"><span>'+s.d.split("-").reverse().join("/")+' · '+esc(s.pg)+'</span><span><b>'+R(s.t)+'</b> <button class="s" onclick="undoSale(\''+s.id+'\')">Desfazer</button></span></div>'}).join(""):'<span class="mut">Nenhuma venda ainda.</span>')+'</div>'+vBackup();
+}
+function rmCart(x){cart.splice(x,1);draw()}
+var fNovo="",cm="v";
+function thumb(p,s){return p.f?'<img src="'+p.f+'" style="width:'+s+'px;height:'+s+'px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:6px" alt="">':''}
+function reduz(file,cb){var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var k=Math.min(1,200/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);cb(c.toDataURL("image/jpeg",0.7))};im.src=r.result};r.readAsDataURL(file)}
+function fotoNovo(el){if(el.files[0])reduz(el.files[0],function(d){fNovo=d})}
+function fotoEdit(id,el){if(!el.files[0])return;reduz(el.files[0],function(d){S.p.forEach(function(p){if(p.id==id)p.f=d});save();draw()})}
+function setMode(m){cm=m;draw()}
+function addId(id){
+  var p=S.p.filter(function(x){return x.id==id})[0];if(!p)return;
+  var q=$("sq")?num("sq"):0;
+  if(q<=0){if(p.u=="kg"){alert("Produto por kg: informe o peso em Quantidade e toque de novo.");return}q=1}
+  var ja=cart.filter(function(i){return i.id==p.id})[0];
+  if(ja)ja.q+=q;else cart.push({id:p.id,n:p.n,u:p.u,q:q,pr:p.pr});
+  draw();
+}
+function cartCard(tot){
+  return '<div class="card"><h3>Carrinho</h3>'+(cart.length?cart.map(function(i,x){return '<div class="it"><span>'+esc(i.n)+'<br><span class="k">'+N(i.q)+' '+i.u+' × '+R(i.pr)+'</span></span><span>'+R(i.q*i.pr)+' <button class="s" onclick="rmCart('+x+')">✕</button></span></div>'}).join(""):'<span class="mut">Vazio.</span>')
+  +'<div class="row"><input id="dc" type="number" inputmode="decimal" placeholder="Desconto (R$)" oninput="calc()"><input id="rc" type="number" inputmode="decimal" placeholder="Valor recebido" oninput="calc()"></div>'
+  +'<div class="it"><b>Total</b><b class="v" id="tt">'+R(tot)+'</b></div><div class="it"><span>Troco</span><b id="tr">—</b></div>'
+  +'<div class="row"><input id="cli" placeholder="Cliente (se for fiado)"></div><div class="row"><select id="pg"><option>Dinheiro</option><option>Pix</option><option>Cartão débito</option><option>Cartão crédito</option><option>Fiado</option></select><button class="b" onclick="fim()">Finalizar</button></div></div>';
+}
+function vCaixa(){
+  var sw='<div class="row"><button class="'+(cm=="v"?"b":"s")+'" onclick="setMode(\'v\')">Vender</button><button class="'+(cm=="c"?"b":"s")+'" onclick="setMode(\'c\')">Consultar preço</button></div>';
+  if(cm=="c")return sw+vPrecos();
+  var tot=cart.reduce(function(a,i){return a+i.q*i.pr},0),sc=S.p.filter(function(p){return !p.b});
+  return sw+'<div class="card"><h3>Ler código de barras</h3><div class="row"><input id="sb" inputmode="numeric" placeholder="Código (leitor USB ou digite)" onkeydown="if(event.key===\'Enter\')addCode(this.value)"><button class="s" style="flex:0 0 auto" onclick="camScan(addCode)">📷 Câmera</button></div>'
+  +'<div class="row"><input id="sq" type="number" inputmode="decimal" step="0.001" min="0" placeholder="Peso ou quantidade (padrão 1; obrigatório para kg)"></div></div>'
+  +(sc.length?'<div class="card"><h3>Sem código de barras</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px">'+sc.map(function(p){return '<button class="s" style="padding:8px 4px;text-align:center" onclick="addId(\''+p.id+'\')"><div style="font-size:26px">'+(p.f?thumb(p,56):(p.j||"📦"))+'</div><div style="font-size:12px">'+esc(p.n)+'</div></button>'}).join("")+'</div></div>':'')
+  +cartCard(tot);
+}
+var cat="Todos",CH=[];
+function cats(){var d=["Frios","Cereais","Legumes","Frutas","Carnes","Bebidas","Limpeza"];S.p.forEach(function(p){if(p.g&&d.indexOf(p.g)<0)d.push(p.g)});return d}
+function catList(){return '<datalist id="cats">'+cats().map(function(c){return '<option value="'+esc(c)+'">'}).join("")+'</datalist>'}
+function grade(){
+  var us=[];S.p.forEach(function(p){if(p.g&&us.indexOf(p.g)<0)us.push(p.g)});
+  CH=["Todos"].concat(us);if(CH.indexOf(cat)<0)cat="Todos";
+  var l=S.p.filter(function(p){return cat=="Todos"||p.g==cat});
+  return '<div style="display:flex;gap:6px;overflow-x:auto;padding:4px 0">'+CH.map(function(c,i){return '<button class="s" style="white-space:nowrap;'+(c==cat?'background:var(--ac);color:#fff;border-color:var(--ac)':'')+'" onclick="setCat('+i+')">'+esc(c)+'</button>'}).join("")+'</div>'
+  +'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:6px">'+(l.length?l.map(function(p){return '<button class="s" style="padding:10px 4px;text-align:center" onclick="mostra(\''+p.id+'\')"><div style="font-size:28px">'+(p.f?thumb(p,56):(p.j||"📦"))+'</div><div style="font-size:12px">'+esc(p.n)+'</div></button>'}).join(""):'<span class="mut">Nenhum produto nesta categoria.</span>')+'</div>';
+}
+function setCat(i){cat=CH[i]||"Todos";draw()}
+function mostra(id){
+  var p=S.p.filter(function(x){return x.id==id})[0];if(!p)return;
+  $("qr").innerHTML='<div class="card"><div class="k">'+(p.j||"")+' '+esc(p.n)+'</div><div class="v" style="font-size:28px;color:var(--ac)">'+R(p.pr)+' <span class="k">/'+p.u+'</span></div><div class="k">Estoque: '+N(p.e)+' '+p.u+(p.g?' · '+esc(p.g):'')+'</div></div>';
+  window.scrollTo(0,0);
+}
+function calc(){var t=cart.reduce(function(a,i){return a+i.q*i.pr},0)-Math.max(num("dc"),0);if(t<0)t=0;$("tt").textContent=R(t);var r=num("rc");$("tr").textContent=r>0?R(Math.max(0,r-t)):"—"}
+function vPrecos(){
+  return '<div class="card"><h3>Consultar preço</h3><div class="row"><input id="qb" placeholder="Nome ou código de barras" oninput="busca(this.value)" onkeydown="if(event.key===\'Enter\')busca(this.value)"><button class="s" style="flex:0 0 auto" onclick="camScan(function(c){$(\'qb\').value=c;busca(c)})">📷 Câmera</button></div></div><div id="qr"></div>'+grade();
+}
+function busca(q){
+  q=String(q).trim().toLowerCase();var r=$("qr");if(!q){r.innerHTML="";return}
+  var l=S.p.filter(function(p){return p.b==q||p.n.toLowerCase().indexOf(q)>=0}).slice(0,8);
+  r.innerHTML=l.length?l.map(function(p){return '<div class="card"><div class="k">'+esc(p.n)+'</div><div class="v" style="font-size:28px;color:var(--ac)">'+R(p.pr)+' <span class="k">/'+p.u+'</span></div><div class="k">Estoque: '+N(p.e)+' '+p.u+(p.b?' · Cód. '+esc(p.b):'')+'</div></div>'}).join(""):'<div class="card mut">Nenhum produto encontrado.</div>';
+}
+function editProd(id){
+  var p=S.p.filter(function(x){return x.id==id})[0];if(!p)return;
+  var b=val("ec"+id).trim();
+  if(b&&S.p.some(function(x){return x.id!=id&&x.b==b})){alert("Já existe outro produto com esse código.");return}
+  p.b=b;p.pr=num("ep"+id);p.j=val("ej"+id).trim();p.g=val("eg"+id).trim();p.c=num("ek"+id);save();draw();toast("Salvo: "+p.n);
+}
+function vBackup(){
+  return '<div class="card"><h3>Backup</h3><textarea id="bk" rows="3" placeholder="Toque em Gerar backup e copie o texto. Para restaurar, cole aqui." style="width:100%;font:inherit;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)"></textarea><div class="row"><button class="s" onclick="bkGerar()">Gerar backup</button><button class="s" onclick="bkRest()">Restaurar</button></div></div>';
+}
+function bkGerar(){var t=JSON.stringify(S),a=$("bk");a.value=t;a.select();try{navigator.clipboard.writeText(t)}catch(e){}}
+function bkRest(){try{var o=JSON.parse(val("bk"));if(!o.p||!o.s||!o.c)throw 0;ask("Isso substitui os dados atuais. Continuar?",function(){S=o;save();draw()})}catch(e){alert("Backup inválido.")}}
+function addCode(code){
+  code=String(code).trim();if(!code)return;
+  var p=S.p.filter(function(x){return x.b==code})[0];
+  if(!p){alert("Código não cadastrado: "+code);return}
+  var q=$("sq")?num("sq"):0;
+  if(q<=0){if(p.u=="kg"){alert("Produto vendido por kg: informe o peso em Quantidade e leia o código de novo.");return}q=1}
+  var ja=cart.filter(function(i){return i.id==p.id})[0],tq=q+(ja?ja.q:0);
+  function put(){if(ja)ja.q=tq;else cart.push({id:p.id,n:p.n,u:p.u,q:q,pr:p.pr});draw()}
+  if(tq>p.e){ask("Estoque insuficiente ("+N(p.e)+" "+p.u+"). Adicionar mesmo assim?",put);return}
+  put();
+}
+var camStream=null,camRun=false,camReader=null,camCb=null,camTimer=null;
+function cmsg(m){$("camMsg").textContent=m}
+function camClose(){
+  camRun=false;clearTimeout(camTimer);
+  try{if(camReader)camReader.reset()}catch(e){}
+  try{if(camStream)camStream.getTracks().forEach(function(t){t.stop()})}catch(e){}
+  try{var v=$("cv2");v.pause();v.srcObject=null}catch(e){}
+  camStream=null;camReader=null;$("cam").style.display="none";
+}
+function camHit(code){if(!camRun)return;try{if(navigator.vibrate)navigator.vibrate(60)}catch(e){}var cb=camCb;camClose();cb(code)}
+function camFoto(el){
+  var f=el.files[0];if(!f)return;
+  var msg=$("camMsg");msg.textContent="Lendo o código...";
+  function ok(c){el.value="";if(!camRun)return;camClose();camCb(c)}
+  function no(m){el.value="";msg.textContent=m||"Não consegui ler. Chegue mais perto, deixe o código reto, ou digite o número."}
+  var im=new Image();
+  im.onerror=function(){no("Não consegui abrir a foto.")};
+  im.onload=function(){
+    var k=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement("canvas");
+    c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+    function viaZ(){
+      if(!window.ZXing){no();return}
+      new ZXing.BrowserMultiFormatReader().decodeFromImageUrl(c.toDataURL("image/jpeg",0.9)).then(function(r){ok(r.getText())}).catch(function(){no()});
+    }
+    var det=null;
+    try{if("BarcodeDetector" in window)det=new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128","code_39"]})}catch(e){}
+    if(det)det.detect(c).then(function(r){if(r.length)ok(r[0].rawValue);else viaZ()}).catch(viaZ);
+    else viaZ();
+  };
+  im.src=URL.createObjectURL(f);
+}
+function camScan(cb){
+  camCb=cb;camRun=true;var v=$("cv2");v.style.display="none";
+  $("cam").style.display="flex";cmsg("Abrindo a câmera...");
+  if(!window.isSecureContext){cmsg("A câmera ao vivo só funciona em página https. Abra o ERP pelo link publicado, não por arquivo local nem pré-visualização. Por enquanto, use Tirar foto.");return}
+  if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){cmsg("Este navegador não libera a câmera ao vivo. Use Tirar foto.");return}
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false}).then(function(st){
+    if(!camRun){st.getTracks().forEach(function(t){t.stop()});return}
+    camStream=st;v.setAttribute("playsinline","");v.muted=true;v.srcObject=st;v.style.display="";
+    return v.play().catch(function(){});
+  }).then(function(){
+    if(!camRun||!camStream)return;
+    cmsg("Aponte para o código de barras");
+    var det=null;try{if("BarcodeDetector" in window)det=new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128","code_39"]})}catch(e){}
+    if(det){(function loop(){if(!camRun)return;if(v.readyState<2){camTimer=setTimeout(loop,120);return}det.detect(v).then(function(r){if(r.length)camHit(r[0].rawValue);else camTimer=setTimeout(loop,150)}).catch(function(){camTimer=setTimeout(loop,250)})})()}
+    else if(window.ZXing){camReader=new ZXing.BrowserMultiFormatReader();camReader.decodeFromStream(camStream,v,function(r){if(r)camHit(r.getText())}).catch(function(){cmsg("Não consegui iniciar o leitor. Use Tirar foto.")})}
+    else cmsg("Leitor não carregou (sem internet?). Use Tirar foto.");
+  }).catch(function(e){
+    var n=e&&e.name;v.style.display="none";
+    cmsg(n=="NotAllowedError"||n=="SecurityError"?"Permissão da câmera negada. Libere no cadeado da barra de endereço e tente de novo.":n=="NotFoundError"?"Nenhuma câmera encontrada.":n=="NotReadableError"?"A câmera está em uso por outro app.":"Não foi possível abrir a câmera. Use Tirar foto.");
+  });
+}
+function fim(){
+  if(!cart.length)return;
+  var pg=val("pg"),cli=val("cli").trim(),sid=uid(),t=0,l=0;
+  cart.forEach(function(i){
+    var p=S.p.filter(function(x){return x.id==i.id})[0];
+    t+=i.q*i.pr;
+    if(p){l+=i.q*(i.pr-p.c);p.e=Math.max(0,Math.round((p.e-i.q)*1000)/1000)}
+  });
+  var dc=Math.min(Math.max(num("dc"),0),t);t-=dc;l-=dc;
+  S.s.push({id:sid,d:today(),t:t,l:l,pg:pg,i:cart.map(function(i){return{id:i.id,n:i.n,q:i.q,pr:i.pr}})});
+  if(pg=="Fiado")S.c.push({id:uid(),k:"receber",ds:"Fiado"+(cli?" — "+cli:"")+" · venda de "+today().split("-").reverse().join("/"),sv:sid,v:t,d:today(),paid:false});
+  cart=[];save();tab="painel";draw();
+}
+function vProdutos(){
+  return '<div class="card"><h3>Novo produto</h3><div class="row"><input id="pn" placeholder="Nome"></div>'
+  +'<div class="row"><select id="pu"><option value="un">Unidade (un)</option><option value="kg">Quilo (kg)</option></select><input id="pm" type="number" inputmode="decimal" placeholder="Estoque mínimo"></div>'
+  +'<div class="row"><input id="pc" type="number" inputmode="decimal" placeholder="Custo (R$)"><input id="pp" type="number" inputmode="decimal" placeholder="Preço venda (R$)"></div>'
+  +'<div class="row"><input id="pemo" placeholder="Emoji (🍅)" style="flex:0 0 90px"><input id="pcat" list="cats" placeholder="Categoria (ex.: Legumes)"></div>'+catList()
+  +'<div class="row"><input id="pf" type="file" accept="image/*" onchange="fotoNovo(this)"></div>'
+  +'<div class="row"><input id="pb" inputmode="numeric" placeholder="Código de barras (opcional)"><button class="s" style="flex:0 0 auto" onclick="camScan(function(c){$(\'pb\').value=c})">📷 Ler</button></div>'
+  +'<div class="row"><input id="pe" type="number" inputmode="decimal" placeholder="Estoque inicial"><button class="b" onclick="addProd()">Cadastrar</button></div></div>'
+  +'<div class="card"><h3>Estoque ('+S.p.length+')</h3>'+(S.p.length?S.p.map(function(p){
+    return '<div class="it" style="flex-direction:column"><div style="display:flex;justify-content:space-between"><b>'+thumb(p,28)+(p.j?p.j+' ':'')+esc(p.n)+'</b><span class="'+(p.e<=p.m?"bad":"")+'">'+N(p.e)+' '+p.u+'</span></div>'
+    +'<div class="k">Custo '+R(p.c)+' · Venda '+R(p.pr)+'/'+p.u+' · Mín. '+N(p.m)+(p.b?' · Cód. '+esc(p.b):'')+'</div>'
+    +'<div class="row"><input id="en'+p.id+'" type="number" inputmode="decimal" step="0.001" placeholder="Entrada de estoque"><button class="s" onclick="entrada(\''+p.id+'\')">+ Entrada</button><button class="s" onclick="delProd(\''+p.id+'\')">'+(delAsk==p.id?"Confirmar?":"Excluir")+'</button></div>'
+    +'<div class="row"><input id="ec'+p.id+'" inputmode="numeric" placeholder="Código" value="'+esc(p.b||"")+'"><button class="s" style="flex:0 0 auto" onclick="camScan(function(c){$(\'ec'+p.id+'\').value=c})">📷</button><input id="ep'+p.id+'" type="number" inputmode="decimal" step="0.01" placeholder="Preço" value="'+p.pr+'"><button class="s" onclick="editProd(\''+p.id+'\')">Salvar</button></div>'
+    +'<div class="row"><input id="ej'+p.id+'" placeholder="Emoji" value="'+esc(p.j||"")+'" style="flex:0 0 80px"><input id="eg'+p.id+'" list="cats" placeholder="Categoria" value="'+esc(p.g||"")+'"></div>'
+    +'<div class="row"><input id="ek'+p.id+'" type="number" inputmode="decimal" step="0.01" placeholder="Custo" value="'+p.c+'"><input type="file" accept="image/*" onchange="fotoEdit(\''+p.id+'\',this)"></div></div>'}).join(""):'<span class="mut">Nenhum produto.</span>')+'</div>';
+}
+function addProd(){
+  var n=val("pn").trim();if(!n)return;
+  var bc=val("pb").trim();if(bc&&S.p.some(function(x){return x.b==bc})){alert("Já existe produto com esse código.");return}
+  S.p.push({id:uid(),n:n,u:val("pu"),c:num("pc"),pr:num("pp"),e:num("pe"),m:num("pm"),b:val("pb").trim(),j:val("pemo").trim(),g:val("pcat").trim(),f:fNovo});fNovo="";toast("Produto cadastrado.");
+  save();draw();
+}
+function undoSale(id){
+  var v=S.s.filter(function(x){return x.id==id})[0];if(!v)return;
+  ask("Desfazer a venda de "+R(v.t)+"? O estoque volta e o fiado ligado a ela é removido.",function(){
+    (v.i||[]).forEach(function(i){S.p.forEach(function(p){if(i.id?p.id==i.id:p.n==i.n)p.e=Math.round((p.e+i.q)*1000)/1000})});
+    S.c=S.c.filter(function(c){return c.sv!=id});S.s=S.s.filter(function(x){return x.id!=id});save();draw();toast("Venda desfeita.");
+  });
+}
+function entrada(id){
+  var q=num("en"+id);if(q<=0)return;
+  S.p.forEach(function(p){if(p.id==id)p.e=Math.round((p.e+q)*1000)/1000});
+  save();draw();
+}
+function delProd(id){
+  if(delAsk!=id){delAsk=id;toast("Toque em Confirmar para excluir.");draw();return}delAsk=null;
+  S.p=S.p.filter(function(p){return p.id!=id});save();draw();
+}
+function vContas(){
+  var t=today();
+  function lista(k){
+    var l=S.c.filter(function(c){return c.k==k}).sort(function(a,b){return a.d<b.d?-1:1});
+    return l.length?l.map(function(c){
+      return '<div class="it"><span>'+esc(c.ds)+'<br><span class="k '+(!c.paid&&c.d<t?"bad":"")+'">Vence '+c.d.split("-").reverse().join("/")+(c.paid?" · quitada":"")+'</span></span>'
+      +'<span>'+R(c.v)+'<br>'+(c.paid?'':'<button class="s" onclick="quitar(\''+c.id+'\')">'+(k=="pagar"?"Paguei":"Recebi")+'</button> ')+'<button class="s" onclick="delConta(\''+c.id+'\')">✕</button></span></div>'}).join(""):'<span class="mut">Nada por aqui.</span>';
+  }
+  return '<div class="card"><h3>Nova conta</h3><div class="row"><select id="ck"><option value="pagar">A pagar</option><option value="receber">A receber</option></select><input id="cv" type="number" inputmode="decimal" placeholder="Valor (R$)"></div>'
+  +'<div class="row"><input id="cd" placeholder="Descrição (ex.: fornecedor)"></div>'
+  +'<div class="row"><input id="cdt" type="date" value="'+t+'"><button class="b" onclick="addConta()">Salvar</button></div></div>'
+  +'<div class="card"><h3>A pagar</h3>'+lista("pagar")+'</div><div class="card"><h3>A receber</h3>'+lista("receber")+'</div>';
+}
+function addConta(){
+  var v=num("cv"),d=val("cd").trim();if(v<=0||!d)return;
+  S.c.push({id:uid(),k:val("ck"),ds:d,v:v,d:val("cdt")||today(),paid:false});save();draw();
+}
+function quitar(id){S.c.forEach(function(c){if(c.id==id)c.paid=true});save();draw()}
+function delConta(id){S.c=S.c.filter(function(c){return c.id!=id});save();draw()}
+draw();
+if("serviceWorker" in navigator&&location.protocol=="https:")navigator.serviceWorker.register("sw.js").catch(function(){});
+</script>
+</body>
+</html>
