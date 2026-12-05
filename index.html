@@ -71,13 +71,14 @@ function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2
 function today(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
 function val(id){return $(id).value}
 function num(id){return parseFloat(String(val(id)).replace(",","."))||0}
-var TABS=[["painel","Painel"],["caixa","Caixa"],["precos","Preços"],["produtos","Produtos"],["contas","Contas"]];
+var TABS=[["painel","Painel"],["caixa","Caixa"],["precos","Preços"],["lucro","Lucro"],["produtos","Produtos"],["contas","Contas"]];
 function go(t){tab=t;draw()}
 function draw(){var sy=window.scrollY,tb=tab;draw0();if(tb==lastTab)window.scrollTo(0,sy);lastTab=tb}
 function draw0(){
   $("n").innerHTML=TABS.map(function(x){return '<button class="'+(x[0]==tab?"on":"")+'" onclick="go(\''+x[0]+'\')">'+x[1]+'</button>'}).join("");
-  $("m").innerHTML=({painel:vPainel,caixa:vCaixa,precos:vPrecos,produtos:vProdutos,contas:vContas})[tab]();
+  $("m").innerHTML=({painel:vPainel,caixa:vCaixa,precos:vPrecos,lucro:vLucro,produtos:vProdutos,contas:vContas})[tab]();
   fixNum();
+  if(tab=="lucro")calcL();
   window.scrollTo(0,0);
 }
 function vPainel(){
@@ -100,7 +101,7 @@ var fNovo="",cm="v";
 function thumb(p,s){return p.f?'<img src="'+p.f+'" style="width:'+s+'px;height:'+s+'px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:6px" alt="">':''}
 function reduz(file,cb){var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var k=Math.min(1,200/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);cb(c.toDataURL("image/jpeg",0.7))};im.src=r.result};r.readAsDataURL(file)}
 function fotoNovo(el){if(el.files[0])reduz(el.files[0],function(d){fNovo=d})}
-function fotoEdit(id,el){if(!el.files[0])return;reduz(el.files[0],function(d){S.p.forEach(function(p){if(p.id==id)p.f=d});save();draw()})}
+function fotoEdit(id,el){if(!el.files[0])return;reduz(el.files[0],function(d){S.p.forEach(function(p){if(p.id==id){lerEd(p);p.f=d}});save();draw()})}
 function setMode(m){cm=m;draw()}
 function addId(id){
   var p=S.p.filter(function(x){return x.id==id})[0];if(!p)return;
@@ -143,30 +144,112 @@ function mostra(id){
   window.scrollTo(0,0);
 }
 function calc(){var t=cart.reduce(function(a,i){return a+i.q*i.pr},0)-Math.max(num("dc"),0);if(t<0)t=0;$("tt").textContent=R(t);var r=num("rc");$("tr").textContent=r>0?R(Math.max(0,r-t)):"—"}
+var ordL="nome",L={c:"",v:"",p:""};
+function ganho(p){var c=+p.c||0,v=+p.pr||0;return{l:v-c,mk:c>0?(v-c)/c*100:null,mg:v>0?(v-c)/v*100:null}}
+function pc(x){return x==null||!isFinite(x)?"—":(Math.round(x*10)/10).toLocaleString("pt-BR")+"%"}
+function resL(c,v,curto){
+  if(curto&&!(c>0))return '<span class="bad">Preencha o custo para ver o ganho.</span>';
+  if(!(c>0&&v>0))return '<span class="mut">Digite o custo e o preço de venda, ou o custo e a % que quer ganhar.</span>';
+  var lu=v-c;
+  if(curto)return 'Lucro <b class="'+(lu>=0?"ok":"bad")+'">'+R(lu)+'</b> por unidade · Margem '+pc(lu/v*100);
+  return '<div class="it"><span>Lucro por unidade</span><b class="'+(lu>=0?"ok":"bad")+'">'+R(lu)+'</b></div><div class="it"><span>Ganho sobre o custo</span><b>'+pc(lu/c*100)+'</b></div><div class="it"><span>Margem sobre a venda</span><b>'+pc(lu/v*100)+'</b></div>';
+}
+function calcL(src,id){
+  var s=id?"_"+id:"",c=num("lc"+s),v=num("lv"+s),p=num("lp"+s),pv=$("lp"+s).value.trim()!=="";
+  function fv(){v=Math.round(c*(1+p/100)*100)/100;$("lv"+s).value=String(v).replace(".",",")}
+  function fp(){p=Math.round((v-c)/c*1000)/10;$("lp"+s).value=String(p).replace(".",",")}
+  if(src==2){if(c>0&&pv)fv()}
+  else if(src==1){if(c>0&&v>0)fp()}
+  else if(c>0&&v>0)fp();
+  else if(c>0&&pv)fv();
+  if(!id){L.c=val("lc");L.v=val("lv");L.p=val("lp")}
+  $(id?"lt_"+id:"lr").innerHTML=resL(c,v,!!id);
+}
+function salvarL(id){
+  var p=S.p.filter(function(x){return x.id==id})[0],c=num("lc_"+id),v=num("lv_"+id);if(!p)return;
+  if(v<=0){alert("Informe o preço de venda.");return}
+  p.c=c;p.pr=v;save();draw();toast("Salvo: "+p.n);
+}
+function vLucro(){
+  var k=function(p){var m=ganho(p).mk;return m==null?-1e9:m},kk=function(p){var m=ganho(p).mk;return m==null?1e9:m},l=S.p.slice();
+  if(ordL=="maior")l.sort(function(a,b){return k(b)-k(a)});
+  else if(ordL=="menor")l.sort(function(a,b){return kk(a)-kk(b)});
+  else l.sort(function(a,b){return a.n.localeCompare(b.n)});
+  function op(v,t){return '<option value="'+v+'"'+(ordL==v?" selected":"")+'>'+t+'</option>'}
+  function nm(x){return x==null?"":String(Math.round(x*10)/10).replace(".",",")}
+  function vl(x){return +x>0?String(x).replace(".",","):""}
+  return '<div class="card"><h3>Lucro dos produtos cadastrados ('+S.p.length+')</h3><div class="k">Os produtos de Produtos aparecem aqui sozinhos. Mude custo, venda ou % e toque em Salvar.</div><div class="row"><select onchange="ordL=this.value;draw()">'+op("nome","Ordem: nome")+op("menor","Menor ganho primeiro")+op("maior","Maior ganho primeiro")+'</select></div>'
+  +(l.length?l.map(function(p){var g=ganho(p),i=p.id;return '<div class="it" style="flex-direction:column"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+(p.j?p.j+' ':'')+esc(p.n)+'</b><b class="'+(g.l>=0?"ok":"bad")+'">'+pc(g.mk)+'</b></div>'
+    +'<div class="row"><div><div class="k">Custo</div><input id="lc_'+i+'" type="number" inputmode="decimal" value="'+vl(p.c)+'" oninput="calcL(0,\''+i+'\')"></div><div><div class="k">Venda</div><input id="lv_'+i+'" type="number" inputmode="decimal" value="'+vl(p.pr)+'" oninput="calcL(1,\''+i+'\')"></div><div><div class="k">Ganho %</div><input id="lp_'+i+'" type="number" inputmode="decimal" value="'+nm(g.mk)+'" oninput="calcL(2,\''+i+'\')"></div></div>'
+    +'<div id="lt_'+i+'" class="k">'+resL(+p.c,+p.pr,1)+' · Margem real '+pc(g.mg)+'</div>'
+    +'<div class="row"><button class="b" onclick="salvarL(\''+i+'\')">Salvar</button></div></div>'}).join(""):'<span class="mut">Nenhum produto cadastrado.</span>')+'</div>'
+  +'<div class="card"><h3>Calculadora livre</h3><div class="k">Para testar um preço sem escolher produto.</div>'
+  +'<div class="row"><div><div class="k">Custo (R$)</div><input id="lc" type="number" inputmode="decimal" value="'+esc(L.c)+'" oninput="calcL()"></div><div><div class="k">Preço de venda (R$)</div><input id="lv" type="number" inputmode="decimal" value="'+esc(L.v)+'" oninput="calcL(1)"></div></div>'
+  +'<div class="row"><div><div class="k">Ou: quero ganhar (%) sobre o custo</div><input id="lp" type="number" inputmode="decimal" value="'+esc(L.p)+'" oninput="calcL(2)"></div></div>'
+  +'<div id="lr" style="margin-top:6px"></div></div>';
+}
 function vPrecos(){
-  return '<div class="card"><h3>Consultar preço</h3><div class="row"><input id="qb" placeholder="Nome ou código de barras" oninput="busca(this.value)" onkeydown="if(event.key===\'Enter\')busca(this.value,1)"><button class="s" style="flex:0 0 auto" onclick="camScan(function(c){$(\'qb\').value=c;busca(c,1)})">📷 Câmera</button></div></div><div id="qr"></div>'+grade();
+  return '<div class="card"><h3>Consultar preço</h3><div class="row"><input id="qb" placeholder="Nome ou código de barras" oninput="busca(this.value)" onkeydown="if(event.key===\'Enter\')busca(this.value,1)"><button class="s" style="flex:0 0 auto" onclick="camScan(function(c){$(\'qb\').value=c;busca(c,1)})">📷 Câmera</button></div><div class="row"><button class="b" id="mic" onclick="ouvir()">🎤 Falar o nome do produto</button></div></div><div id="qr"></div>'+grade();
+}
+function norm(t){return String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[-_.,]/g," ").replace(/\s+/g," ").trim()}
+function palavras(nome,q){var n=norm(nome),w=norm(q).split(" ").filter(Boolean);return w.length>0&&w.every(function(x){return n.indexOf(x)>=0})}
+function apelido(p,q){return String(p.a||"").split(/[,;]+/).some(function(x){return x.trim()&&palavras(x,q)})}
+function dist(a,b){var m=a.length,n=b.length,d=[],i,j;for(i=0;i<=m;i++)d[i]=[i];for(j=1;j<=n;j++)d[0][j]=j;for(i=1;i<=m;i++)for(j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]==b[j-1]?0:1));return d[m][n]}
+function perto(p,q){var ws=norm(q).split(" ").filter(Boolean);if(!ws.length)return false;var base=norm(p.n+" "+String(p.a||"").replace(/[,;]+/g," ")).split(" ").filter(Boolean);return ws.every(function(w){var t=w.length>=8?2:w.length>=4?1:0;return base.some(function(x){return dist(w,x)<=t})})}
+var ultBusca="";
+function ouvir(){
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){alert("Este navegador não tem busca por voz. Digite o nome.");return}
+  try{speechSynthesis.cancel()}catch(e){}
+  var r=new SR();r.lang="pt-BR";r.interimResults=false;r.maxAlternatives=5;
+  var b=$("mic");if(b)b.textContent="🎙️ Ouvindo...";
+  r.onresult=function(e){var al=e.results[0],t=al[0].transcript,i;for(i=0;i<al.length;i++){var x=al[i].transcript;if(S.p.some(function(p){return palavras(p.n,x)||apelido(p,x)||perto(p,x)})){t=x;break}}$("qb").value=t;busca(t,1)};
+  r.onerror=function(e){toast(e.error=="not-allowed"?"Libere o microfone nas permissões do site.":e.error=="no-speech"?"Não ouvi nada. Tente de novo.":"Não consegui ouvir. Tente de novo.")};
+  r.onend=function(){var b=$("mic");if(b)b.textContent="🎤 Falar o nome do produto"};
+  try{r.start()}catch(e){}
 }
 function busca(q,falar){
   q=String(q).trim().toLowerCase();var r=$("qr");if(!q){r.innerHTML="";return}
-  var l=S.p.filter(function(p){return hasCode(p,q)||p.n.toLowerCase().indexOf(q)>=0}).slice(0,8);
+  var l=S.p.filter(function(p){return hasCode(p,q)||palavras(p.n,q)||apelido(p,q)}).slice(0,8);
+  ultBusca=q;if(!l.length&&!/^\d{6,}$/.test(q))l=S.p.filter(function(p){return perto(p,q)}).slice(0,8);
   if(falar)voz(l.length?vozPreco(l[0],1):"Produto não cadastrado");
-  r.innerHTML=l.length?l.map(function(p){return '<div class="card"><div class="k">'+esc(p.n)+'</div><div class="v" style="font-size:28px;color:var(--ac)">'+R(p.pr)+' <span class="k">/'+p.u+'</span></div><div class="k">Estoque: '+N(p.e)+' '+p.u+(p.b?' · Cód. '+esc(p.b):'')+'</div></div>'}).join(""):'<div class="card mut">Nenhum produto encontrado.</div>';
+  r.innerHTML=l.length?l.map(function(p){return '<div class="card"><div class="k">'+esc(p.n)+'</div><div class="v" style="font-size:28px;color:var(--ac)">'+R(p.pr)+' <span class="k">/'+p.u+'</span></div><div class="k">Estoque: '+N(p.e)+' '+p.u+(p.b?' · Cód. '+esc(p.b):'')+'</div></div>'}).join(""):'<div class="card mut">Nenhum produto encontrado para “'+esc(q)+'”.'+(/^\d{6,}$/.test(q)?'<br><button class="s" style="margin-top:8px" onclick="vinc(\''+q+'\',0)">Somar este código a um produto</button>':'<br><button class="s" style="margin-top:8px" onclick="vinc(ultBusca,0,1)">Guardar este nome como apelido de um produto</button>')+'</div>';
 }
 function editProd(id){
   var p=S.p.filter(function(x){return x.id==id})[0];if(!p)return;
-  var bs=val("ec"+id).trim().split(/[\s,;]+/).filter(Boolean),b=bs.join(" ");
-  if(bs.some(function(c){return S.p.some(function(x){return x.id!=id&&hasCode(x,c)})})){alert("Já existe outro produto com um desses códigos.");return}
-  p.b=b;p.pr=num("ep"+id);p.j=val("ej"+id).trim();p.g=val("eg"+id).trim();p.c=num("ek"+id);save();draw();toast("Salvo: "+p.n);
+  if(!val("enm"+id).trim()){alert("Informe o nome.");return}
+  lerEd(p);edId="";save();draw();toast("Salvo: "+p.n);
 }
 function vBackup(){
   return '<div class="card"><h3>Backup</h3><textarea id="bk" rows="3" placeholder="Toque em Gerar backup e copie o texto. Para restaurar, cole aqui." style="width:100%;font:inherit;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)"></textarea><div class="row"><button class="s" onclick="bkGerar()">Gerar backup</button><button class="s" onclick="bkRest()">Restaurar</button></div></div>';
 }
 function bkGerar(){var t=JSON.stringify(S),a=$("bk");a.value=t;a.select();try{navigator.clipboard.writeText(t)}catch(e){}}
 function bkRest(){try{var o=JSON.parse(val("bk"));if(!o.p||!o.s||!o.c)throw 0;ask("Isso substitui os dados atuais. Continuar?",function(){S=o;save();draw()})}catch(e){alert("Backup inválido.")}}
+function vinc(code,venda,ap){
+  voz("Produto não cadastrado");
+  var o=document.createElement("div");
+  o.style.cssText="position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px";
+  o.innerHTML='<div class="card" style="max-width:420px;width:100%"><div><b>'+(ap?"Não achei este nome":"Código não cadastrado")+'</b></div><div class="k" style="margin-bottom:8px">'+esc(code)+'</div><div class="k">'+(ap?"Quer guardar como outro nome de um produto? Escolha qual:":"Se é um lote novo de um produto que já existe, escolha qual:")+'</div><input id="vq" placeholder="Buscar pelo nome" style="margin-top:6px"><div id="vl" style="max-height:38vh;overflow:auto;margin:8px 0"></div><button class="s" id="vx" style="width:100%">Cancelar</button></div>';
+  document.body.appendChild(o);
+  var q=o.querySelector("#vq"),l=o.querySelector("#vl");
+  function lista(){
+    var t=q.value.trim().toLowerCase(),r=S.p.filter(function(p){return !t||p.n.toLowerCase().indexOf(t)>=0}).slice(0,30);
+    l.innerHTML="";
+    if(!r.length){l.innerHTML='<span class="mut">Nenhum produto. Cadastre na aba Produtos.</span>';return}
+    r.forEach(function(p){
+      var b=document.createElement("button");b.className="s";b.style.cssText="display:block;width:100%;text-align:left;margin:4px 0";
+      b.textContent=p.n+" · "+R(p.pr);
+      b.onclick=function(){if(ap){p.a=((p.a||"")+(p.a?", ":"")+code).trim()}else{p.b=((p.b||"")+" "+code).trim()}save();o.remove();toast((ap?"Nome guardado em: ":"Código somado a: ")+p.n);if(venda)addCode(code);else busca(code,1)};
+      l.appendChild(b);
+    });
+  }
+  q.oninput=lista;lista();
+  o.querySelector("#vx").onclick=function(){o.remove()};
+}
 function addCode(code){
   code=String(code).trim();if(!code)return;
   var p=S.p.filter(function(x){return hasCode(x,code)})[0];
-  if(!p){alert("Código não cadastrado: "+code);voz("Produto não cadastrado");return}
+  if(!p){vinc(code,1);return}
   var q=$("sq")?num("sq"):0;
   if(q<=0){if(p.u=="kg"){alert("Produto vendido por kg: informe o peso em Quantidade e leia o código de novo.");return}q=1}
   var ja=cart.filter(function(i){return i.id==p.id})[0],tq=q+(ja?ja.q:0);
@@ -240,6 +323,39 @@ function fim(){
   if(pg=="Fiado")S.c.push({id:uid(),k:"receber",ds:"Fiado"+(cli?" — "+cli:"")+" · venda de "+today().split("-").reverse().join("/"),sv:sid,v:t,d:today(),paid:false});
   cart=[];save();tab="painel";draw();
 }
+var edId="";
+function lerEd(p){var f=$("enm"+p.id);if(!f)return;var n=f.value.trim();if(n)p.n=n;p.pr=num("ep"+p.id);p.c=num("ek"+p.id);p.j=val("ej"+p.id).trim();p.g=val("eg"+p.id).trim();var f2=$("eal"+p.id);if(f2)p.a=f2.value.trim()}
+function abrirEd(id){edId=(edId==id?"":id);draw()}
+function addCod(id,txt){
+  var p=S.p.filter(function(x){return x.id==id})[0];if(!p)return;
+  var novos=String(txt).trim().split(/[\s,;]+/).filter(Boolean);if(!novos.length)return;
+  for(var i=0;i<novos.length;i++){var c=novos[i];if(S.p.some(function(x){return hasCode(x,c)})){alert("O código "+c+" já está cadastrado.");return}}
+  lerEd(p);p.b=((p.b||"")+" "+novos.join(" ")).trim();save();draw();
+}
+function rmCod(id,i){
+  var p=S.p.filter(function(x){return x.id==id})[0];if(!p)return;
+  lerEd(p);var a=String(p.b||"").split(/[\s,;]+/).filter(Boolean);a.splice(i,1);p.b=a.join(" ");save();draw();
+}
+function prodCard(p){
+  var a=String(p.b||"").split(/[\s,;]+/).filter(Boolean);
+  var h='<div class="it" style="flex-direction:column"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+thumb(p,28)+(p.j?p.j+' ':'')+esc(p.n)+'</b><span class="'+(p.e<=p.m?"bad":"")+'">'+N(p.e)+' '+p.u+'</span></div>'
+  +'<div class="k">Custo '+R(p.c)+' · Venda '+R(p.pr)+'/'+p.u+(p.c>0?' · Ganho '+pc((p.pr-p.c)/p.c*100):'')+(a.length?' · '+a.length+(a.length==1?' código':' códigos'):'')+'</div>'
+  +'<div class="row"><button class="s" onclick="abrirEd(\''+p.id+'\')">'+(edId==p.id?'Fechar':'✏️ Editar')+'</button></div>';
+  if(edId==p.id){
+    h+='<div class="card" style="margin:6px 0;width:100%">'
+    +'<div class="k">Nome</div><div class="row"><input id="enm'+p.id+'" value="'+esc(p.n)+'"></div>'
+    +'<div class="k">Outros nomes, para a busca por voz (separe por vírgula)</div><div class="row"><input id="eal'+p.id+'" placeholder="Ex.: bad weiser, baudevaiser" value="'+esc(p.a||"")+'"></div>'
+    +'<div class="row"><div><div class="k">Custo de entrada (R$)</div><input id="ek'+p.id+'" type="number" inputmode="decimal" step="0.01" value="'+p.c+'"></div><div><div class="k">Preço de venda (R$)</div><input id="ep'+p.id+'" type="number" inputmode="decimal" step="0.01" value="'+p.pr+'"></div></div>'
+    +'<div class="k" style="margin-top:6px">Códigos de barras</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0">'
+    +(a.length?a.map(function(c,i){return '<span style="border:1px solid var(--bd);border-radius:999px;padding:3px 4px 3px 10px;font-size:13px;display:inline-flex;gap:6px;align-items:center">'+esc(c)+'<button class="s" style="padding:0 8px" onclick="rmCod(\''+p.id+'\','+i+')">✕</button></span>'}).join(""):'<span class="mut">Nenhum código.</span>')+'</div>'
+    +'<div class="row"><input id="ec'+p.id+'" placeholder="Digitar código novo"><button class="s" style="flex:0 0 auto" onclick="addCod(\''+p.id+'\',$(\'ec'+p.id+'\').value)">Adicionar</button><button class="s" style="flex:0 0 auto" onclick="camScan(function(c){addCod(\''+p.id+'\',c)})">📷</button></div>'
+    +'<div class="row"><input id="ej'+p.id+'" placeholder="Emoji" value="'+esc(p.j||"")+'" style="flex:0 0 80px"><input id="eg'+p.id+'" list="cats" placeholder="Categoria" value="'+esc(p.g||"")+'"></div>'
+    +'<div class="row"><input type="file" accept="image/*" onchange="fotoEdit(\''+p.id+'\',this)"></div>'
+    +'<div class="row"><input id="en'+p.id+'" type="number" inputmode="decimal" step="0.001" placeholder="Entrada de estoque"><button class="s" onclick="entrada(\''+p.id+'\')">+ Entrada</button></div>'
+    +'<div class="row"><button class="b" onclick="editProd(\''+p.id+'\')">Salvar</button><button class="s" onclick="delProd(\''+p.id+'\')">'+(delAsk==p.id?"Confirmar?":"Excluir")+'</button></div></div>';
+  }
+  return h+'</div>';
+}
 function vProdutos(){
   return '<div class="card"><h3>Novo produto</h3><div class="row"><input id="pn" placeholder="Nome"></div>'
   +'<div class="row"><select id="pu"><option value="un">Unidade (un)</option><option value="kg">Quilo (kg)</option></select><input id="pm" type="number" inputmode="decimal" placeholder="Estoque mínimo"></div>'
@@ -248,13 +364,7 @@ function vProdutos(){
   +'<div class="row"><input id="pf" type="file" accept="image/*" onchange="fotoNovo(this)"></div>'
   +'<div class="row"><input id="pb" placeholder="Códigos de barras (vários: separe por espaço)"><button class="s" style="flex:0 0 auto" onclick="camScan(function(c){var e=$(\'pb\');e.value=(e.value.trim()+\' \'+c).trim()})">📷 Ler</button></div>'
   +'<div class="row"><input id="pe" type="number" inputmode="decimal" placeholder="Estoque inicial"><button class="b" onclick="addProd()">Cadastrar</button></div></div>'
-  +'<div class="card"><h3>Estoque ('+S.p.length+')</h3>'+(S.p.length?S.p.map(function(p){
-    return '<div class="it" style="flex-direction:column"><div style="display:flex;justify-content:space-between"><b>'+thumb(p,28)+(p.j?p.j+' ':'')+esc(p.n)+'</b><span class="'+(p.e<=p.m?"bad":"")+'">'+N(p.e)+' '+p.u+'</span></div>'
-    +'<div class="k">Custo '+R(p.c)+' · Venda '+R(p.pr)+'/'+p.u+' · Mín. '+N(p.m)+(p.b?' · Cód. '+esc(p.b):'')+'</div>'
-    +'<div class="row"><input id="en'+p.id+'" type="number" inputmode="decimal" step="0.001" placeholder="Entrada de estoque"><button class="s" onclick="entrada(\''+p.id+'\')">+ Entrada</button><button class="s" onclick="delProd(\''+p.id+'\')">'+(delAsk==p.id?"Confirmar?":"Excluir")+'</button></div>'
-    +'<div class="row"><input id="ec'+p.id+'" placeholder="Códigos (separe por espaço)" value="'+esc(p.b||"")+'"><button class="s" style="flex:0 0 auto" onclick="camScan(function(c){var e=$(\'ec'+p.id+'\');e.value=(e.value.trim()+\' \'+c).trim()})">📷</button><input id="ep'+p.id+'" type="number" inputmode="decimal" step="0.01" placeholder="Preço" value="'+p.pr+'"><button class="s" onclick="editProd(\''+p.id+'\')">Salvar</button></div>'
-    +'<div class="row"><input id="ej'+p.id+'" placeholder="Emoji" value="'+esc(p.j||"")+'" style="flex:0 0 80px"><input id="eg'+p.id+'" list="cats" placeholder="Categoria" value="'+esc(p.g||"")+'"></div>'
-    +'<div class="row"><input id="ek'+p.id+'" type="number" inputmode="decimal" step="0.01" placeholder="Custo" value="'+p.c+'"><input type="file" accept="image/*" onchange="fotoEdit(\''+p.id+'\',this)"></div></div>'}).join(""):'<span class="mut">Nenhum produto.</span>')+'</div>';
+  +'<div class="card"><h3>Estoque ('+S.p.length+')</h3>'+(S.p.length?S.p.map(prodCard).join(""):'<span class="mut">Nenhum produto.</span>')+'</div>';
 }
 function addProd(){
   var n=val("pn").trim();if(!n)return;
@@ -271,7 +381,7 @@ function undoSale(id){
 }
 function entrada(id){
   var q=num("en"+id);if(q<=0)return;
-  S.p.forEach(function(p){if(p.id==id)p.e=Math.round((p.e+q)*1000)/1000});
+  S.p.forEach(function(p){if(p.id==id){lerEd(p);p.e=Math.round((p.e+q)*1000)/1000}});
   save();draw();
 }
 function delProd(id){
