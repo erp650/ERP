@@ -43,7 +43,7 @@ h3{margin:4px 0 8px;font-size:15px}
 <body>
 <div id="ts"></div>
 <div id="cam" style="display:none"><video id="cv2" playsinline muted></video><div id="camMsg"></div><label style="display:block;width:100%;max-width:480px;background:var(--ac);color:#fff;font-weight:600;padding:12px;border-radius:8px;text-align:center;cursor:pointer">📷 Tirar foto do código<input id="camFile" type="file" accept="image/*" capture="environment" style="display:none" onchange="camFoto(this)"></label><button class="b" onclick="camClose()">Fechar</button></div>
-<header id="t">Meu ERP</header>
+<header id="t">Meu ERP <button class="s" id="vz" onclick="togVoz()" style="float:right;font-size:16px" aria-label="Voz">🔊</button></header>
 <main id="m"></main>
 <nav id="n"></nav>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
@@ -61,6 +61,12 @@ function $(id){return document.getElementById(id)}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function R(n){return(+n||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}
 function N(n){return(+n||0).toLocaleString("pt-BR",{maximumFractionDigits:3})}
+function hasCode(p,c){c=String(c).trim().toLowerCase();return !!c&&String(p.b||"").toLowerCase().split(/[\s,;]+/).indexOf(c)>=0}
+var VOZ=true;try{VOZ=localStorage.getItem("erp_voz")!="0"}catch(e){}
+function voz(t){if(!VOZ||!window.speechSynthesis)return;try{speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(t);u.lang="pt-BR";speechSynthesis.speak(u)}catch(e){}}
+function vozPreco(p,nome){var v=+p.pr||0,r=Math.floor(v+1e-9),c=Math.round((v-r)*100);if(c>=100){r++;c=0}var t=(r>0?r+(r==1?" real":" reais"):"")+(c>0?(r>0?" e ":"")+c+(c==1?" centavo":" centavos"):"");if(!t)t="zero reais";if(p.u=="kg")t+=" o quilo";return nome?p.n+", "+t:t}
+function vozBtn(){var b=$("vz");if(b)b.textContent=VOZ?"🔊":"🔇"}
+function togVoz(){VOZ=!VOZ;try{localStorage.setItem("erp_voz",VOZ?"1":"0")}catch(e){}vozBtn();if(VOZ)voz("Voz ligada");else{try{speechSynthesis.cancel()}catch(e){}}}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
 function today(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
 function val(id){return $(id).value}
@@ -132,22 +138,24 @@ function grade(){
 function setCat(i){cat=CH[i]||"Todos";draw()}
 function mostra(id){
   var p=S.p.filter(function(x){return x.id==id})[0];if(!p)return;
+  voz(vozPreco(p,1));
   $("qr").innerHTML='<div class="card"><div class="k">'+(p.j||"")+' '+esc(p.n)+'</div><div class="v" style="font-size:28px;color:var(--ac)">'+R(p.pr)+' <span class="k">/'+p.u+'</span></div><div class="k">Estoque: '+N(p.e)+' '+p.u+(p.g?' · '+esc(p.g):'')+'</div></div>';
   window.scrollTo(0,0);
 }
 function calc(){var t=cart.reduce(function(a,i){return a+i.q*i.pr},0)-Math.max(num("dc"),0);if(t<0)t=0;$("tt").textContent=R(t);var r=num("rc");$("tr").textContent=r>0?R(Math.max(0,r-t)):"—"}
 function vPrecos(){
-  return '<div class="card"><h3>Consultar preço</h3><div class="row"><input id="qb" placeholder="Nome ou código de barras" oninput="busca(this.value)" onkeydown="if(event.key===\'Enter\')busca(this.value)"><button class="s" style="flex:0 0 auto" onclick="camScan(function(c){$(\'qb\').value=c;busca(c)})">📷 Câmera</button></div></div><div id="qr"></div>'+grade();
+  return '<div class="card"><h3>Consultar preço</h3><div class="row"><input id="qb" placeholder="Nome ou código de barras" oninput="busca(this.value)" onkeydown="if(event.key===\'Enter\')busca(this.value,1)"><button class="s" style="flex:0 0 auto" onclick="camScan(function(c){$(\'qb\').value=c;busca(c,1)})">📷 Câmera</button></div></div><div id="qr"></div>'+grade();
 }
-function busca(q){
+function busca(q,falar){
   q=String(q).trim().toLowerCase();var r=$("qr");if(!q){r.innerHTML="";return}
-  var l=S.p.filter(function(p){return p.b==q||p.n.toLowerCase().indexOf(q)>=0}).slice(0,8);
+  var l=S.p.filter(function(p){return hasCode(p,q)||p.n.toLowerCase().indexOf(q)>=0}).slice(0,8);
+  if(falar)voz(l.length?vozPreco(l[0],1):"Produto não cadastrado");
   r.innerHTML=l.length?l.map(function(p){return '<div class="card"><div class="k">'+esc(p.n)+'</div><div class="v" style="font-size:28px;color:var(--ac)">'+R(p.pr)+' <span class="k">/'+p.u+'</span></div><div class="k">Estoque: '+N(p.e)+' '+p.u+(p.b?' · Cód. '+esc(p.b):'')+'</div></div>'}).join(""):'<div class="card mut">Nenhum produto encontrado.</div>';
 }
 function editProd(id){
   var p=S.p.filter(function(x){return x.id==id})[0];if(!p)return;
-  var b=val("ec"+id).trim();
-  if(b&&S.p.some(function(x){return x.id!=id&&x.b==b})){alert("Já existe outro produto com esse código.");return}
+  var bs=val("ec"+id).trim().split(/[\s,;]+/).filter(Boolean),b=bs.join(" ");
+  if(bs.some(function(c){return S.p.some(function(x){return x.id!=id&&hasCode(x,c)})})){alert("Já existe outro produto com um desses códigos.");return}
   p.b=b;p.pr=num("ep"+id);p.j=val("ej"+id).trim();p.g=val("eg"+id).trim();p.c=num("ek"+id);save();draw();toast("Salvo: "+p.n);
 }
 function vBackup(){
@@ -157,12 +165,12 @@ function bkGerar(){var t=JSON.stringify(S),a=$("bk");a.value=t;a.select();try{na
 function bkRest(){try{var o=JSON.parse(val("bk"));if(!o.p||!o.s||!o.c)throw 0;ask("Isso substitui os dados atuais. Continuar?",function(){S=o;save();draw()})}catch(e){alert("Backup inválido.")}}
 function addCode(code){
   code=String(code).trim();if(!code)return;
-  var p=S.p.filter(function(x){return x.b==code})[0];
-  if(!p){alert("Código não cadastrado: "+code);return}
+  var p=S.p.filter(function(x){return hasCode(x,code)})[0];
+  if(!p){alert("Código não cadastrado: "+code);voz("Produto não cadastrado");return}
   var q=$("sq")?num("sq"):0;
   if(q<=0){if(p.u=="kg"){alert("Produto vendido por kg: informe o peso em Quantidade e leia o código de novo.");return}q=1}
   var ja=cart.filter(function(i){return i.id==p.id})[0],tq=q+(ja?ja.q:0);
-  function put(){if(ja)ja.q=tq;else cart.push({id:p.id,n:p.n,u:p.u,q:q,pr:p.pr});draw()}
+  function put(){if(ja)ja.q=tq;else cart.push({id:p.id,n:p.n,u:p.u,q:q,pr:p.pr});draw();voz(vozPreco(p,0))}
   if(tq>p.e){ask("Estoque insuficiente ("+N(p.e)+" "+p.u+"). Adicionar mesmo assim?",put);return}
   put();
 }
@@ -238,20 +246,20 @@ function vProdutos(){
   +'<div class="row"><input id="pc" type="number" inputmode="decimal" placeholder="Custo (R$)"><input id="pp" type="number" inputmode="decimal" placeholder="Preço venda (R$)"></div>'
   +'<div class="row"><input id="pemo" placeholder="Emoji (🍅)" style="flex:0 0 90px"><input id="pcat" list="cats" placeholder="Categoria (ex.: Legumes)"></div>'+catList()
   +'<div class="row"><input id="pf" type="file" accept="image/*" onchange="fotoNovo(this)"></div>'
-  +'<div class="row"><input id="pb" inputmode="numeric" placeholder="Código de barras (opcional)"><button class="s" style="flex:0 0 auto" onclick="camScan(function(c){$(\'pb\').value=c})">📷 Ler</button></div>'
+  +'<div class="row"><input id="pb" placeholder="Códigos de barras (vários: separe por espaço)"><button class="s" style="flex:0 0 auto" onclick="camScan(function(c){var e=$(\'pb\');e.value=(e.value.trim()+\' \'+c).trim()})">📷 Ler</button></div>'
   +'<div class="row"><input id="pe" type="number" inputmode="decimal" placeholder="Estoque inicial"><button class="b" onclick="addProd()">Cadastrar</button></div></div>'
   +'<div class="card"><h3>Estoque ('+S.p.length+')</h3>'+(S.p.length?S.p.map(function(p){
     return '<div class="it" style="flex-direction:column"><div style="display:flex;justify-content:space-between"><b>'+thumb(p,28)+(p.j?p.j+' ':'')+esc(p.n)+'</b><span class="'+(p.e<=p.m?"bad":"")+'">'+N(p.e)+' '+p.u+'</span></div>'
     +'<div class="k">Custo '+R(p.c)+' · Venda '+R(p.pr)+'/'+p.u+' · Mín. '+N(p.m)+(p.b?' · Cód. '+esc(p.b):'')+'</div>'
     +'<div class="row"><input id="en'+p.id+'" type="number" inputmode="decimal" step="0.001" placeholder="Entrada de estoque"><button class="s" onclick="entrada(\''+p.id+'\')">+ Entrada</button><button class="s" onclick="delProd(\''+p.id+'\')">'+(delAsk==p.id?"Confirmar?":"Excluir")+'</button></div>'
-    +'<div class="row"><input id="ec'+p.id+'" inputmode="numeric" placeholder="Código" value="'+esc(p.b||"")+'"><button class="s" style="flex:0 0 auto" onclick="camScan(function(c){$(\'ec'+p.id+'\').value=c})">📷</button><input id="ep'+p.id+'" type="number" inputmode="decimal" step="0.01" placeholder="Preço" value="'+p.pr+'"><button class="s" onclick="editProd(\''+p.id+'\')">Salvar</button></div>'
+    +'<div class="row"><input id="ec'+p.id+'" placeholder="Códigos (separe por espaço)" value="'+esc(p.b||"")+'"><button class="s" style="flex:0 0 auto" onclick="camScan(function(c){var e=$(\'ec'+p.id+'\');e.value=(e.value.trim()+\' \'+c).trim()})">📷</button><input id="ep'+p.id+'" type="number" inputmode="decimal" step="0.01" placeholder="Preço" value="'+p.pr+'"><button class="s" onclick="editProd(\''+p.id+'\')">Salvar</button></div>'
     +'<div class="row"><input id="ej'+p.id+'" placeholder="Emoji" value="'+esc(p.j||"")+'" style="flex:0 0 80px"><input id="eg'+p.id+'" list="cats" placeholder="Categoria" value="'+esc(p.g||"")+'"></div>'
     +'<div class="row"><input id="ek'+p.id+'" type="number" inputmode="decimal" step="0.01" placeholder="Custo" value="'+p.c+'"><input type="file" accept="image/*" onchange="fotoEdit(\''+p.id+'\',this)"></div></div>'}).join(""):'<span class="mut">Nenhum produto.</span>')+'</div>';
 }
 function addProd(){
   var n=val("pn").trim();if(!n)return;
-  var bc=val("pb").trim();if(bc&&S.p.some(function(x){return x.b==bc})){alert("Já existe produto com esse código.");return}
-  S.p.push({id:uid(),n:n,u:val("pu"),c:num("pc"),pr:num("pp"),e:num("pe"),m:num("pm"),b:val("pb").trim(),j:val("pemo").trim(),g:val("pcat").trim(),f:fNovo});fNovo="";toast("Produto cadastrado.");
+  var bcs=val("pb").trim().split(/[\s,;]+/).filter(Boolean),bc=bcs.join(" ");if(bcs.some(function(c){return S.p.some(function(x){return hasCode(x,c)})})){alert("Já existe produto com um desses códigos.");return}
+  S.p.push({id:uid(),n:n,u:val("pu"),c:num("pc"),pr:num("pp"),e:num("pe"),m:num("pm"),b:bc,j:val("pemo").trim(),g:val("pcat").trim(),f:fNovo});fNovo="";toast("Produto cadastrado.");
   save();draw();
 }
 function undoSale(id){
@@ -289,7 +297,7 @@ function addConta(){
 }
 function quitar(id){S.c.forEach(function(c){if(c.id==id)c.paid=true});save();draw()}
 function delConta(id){S.c=S.c.filter(function(c){return c.id!=id});save();draw()}
-draw();
+vozBtn();draw();
 if("serviceWorker" in navigator&&location.protocol=="https:")navigator.serviceWorker.register("sw.js").catch(function(){});
 </script>
 </body>
